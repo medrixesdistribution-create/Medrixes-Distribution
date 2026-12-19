@@ -158,7 +158,7 @@ function store(k,v){
 }
 function load(k){ var v=null; try{ v=sessionStorage.getItem(k); }catch(e){} if(v==null){ try{ v=localStorage.getItem(k); }catch(e){} } return v; }
 
-var API_URL = 'https://script.google.com/macros/s/AKfycbzxuIzvh9dAbvx7ROsQCuKILUqUUOv-udY9wNDwqheaXzLr1ZM_6VmrUcE7BDftWmNf9g/exec';   // empty = running inside Google Apps Script. In the hosted (offline-capable) copy this is your web app link (.../exec).
+var API_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';   // empty = running inside Google Apps Script. In the hosted (offline-capable) copy this is your web app link (.../exec).
 var NET_TIMEOUT = 20000;
 function netErr(msg){ var e=new Error(msg||'No internet connection.'); e.network=true; return e; }
 function isOffline(){ try{ return typeof navigator!=='undefined' && navigator.onLine===false; }catch(e){ return false; } }
@@ -641,7 +641,7 @@ function renderBookings(){
 }
 function drawBookings(d){
   var admin=USER.role==='ADMIN';
-  var sts=['','Draft','Submitted','Partially Supplied','Supplied','Cancelled'];
+  var sts=['','Draft','Submitted','Partially Supplied','Supplied','Closed','Cancelled'];
   var bsel=admin?'<div>'+selectField('Booker','bl_bk',[['','All bookers']].concat((BL.bookers||[]).map(function(b){return [b.id,b.name]})),BL.bookerId)+'</div>':'';
   var rows=d.items.map(function(r){return '<tr class="click" data-id="'+esc(r.id)+'"><td>'+esc(r.id)+'<div class="muted">'+esc(r.date)+'</div></td><td>'+esc(r.customer)+(admin?'<div class="muted">'+esc(r.booker)+'</div>':'')+'</td><td>'+pill(r.status)+'</td><td class="right">'+money(r.total)+'</td></tr>'}).join('');
   $('main').innerHTML='<h2>'+(admin?'Bookings':'My Bookings')+'</h2><div class="card"><div class="row2">'+bsel+'<div>'+selectField('Status','bl_st',sts.map(function(x){return [x,x||'All']}),BL.status)+'</div>'+
@@ -662,18 +662,24 @@ function openBooking(id){
     var b=d.booking, admin=USER.role==='ADMIN';
     var lines=d.lines.map(function(l){return '<tr><td>'+esc(l.name)+(l.bonus?' <span class="pill ok">Bonus</span>':'')+'<div class="muted">'+esc(l.sku)+(l.special?' - special price':'')+'</div></td><td class="right">'+qty(l.qty)+'</td><td class="right">'+(l.bonus?'Free':money(l.price))+'</td><td class="right">'+(l.bonus?'Free':money(l.lineTotal))+'</td><td class="right">'+qty(l.supplied)+' / '+qty(l.remaining)+'</td></tr>'}).join('');
     var sup=d.supplies.map(function(s){return '<tr><td>'+esc(s.id)+'<div class="muted">'+esc(s.date)+'</div></td><td>'+esc(s.status)+'</td><td class="right">'+money(s.total)+'</td></tr>'}).join('');
-    $('main').innerHTML='<div class="bar"><button class="btn small ghost" id="bk_back">&larr; Back</button><div style="flex:1"></div>'+(d.canEdit?'<button class="btn small" id="bk_edit">Edit</button>':'')+(d.canCancel?'<button class="btn small red" id="bk_cancel">Cancel</button>':'')+'</div>'+
+    $('main').innerHTML='<div class="bar"><button class="btn small ghost" id="bk_back">&larr; Back</button><div style="flex:1"></div>'+(d.canEdit?'<button class="btn small" id="bk_edit">Edit</button>':'')+(d.canCancel?'<button class="btn small red" id="bk_cancel">Cancel</button>':'')+(d.canClose?'<button class="btn small red" id="bk_close">Close the rest</button>':'')+'</div>'+
      '<h2>'+esc(b.id)+' '+pill(b.status)+'</h2><div class="card"><div><b>'+esc(b.customer)+'</b></div><div class="muted">'+esc(b.date)+(admin&&b.booker?' - booked by '+esc(b.booker):'')+'</div>'+(b.notes?'<div style="margin-top:6px">Notes: '+esc(b.notes)+'</div>':'')+(b.cancelReason?'<div class="warn" style="margin-top:6px">Cancelled: '+esc(b.cancelReason)+'</div>':'')+
      '<div class="stat" style="margin-top:10px"><div class="l">Order total</div><div class="v">'+money(b.total)+'</div></div></div>'+
      '<div class="card"><h3>Products</h3><div class="tablewrap"><table><tr><th>Product</th><th class="right">Qty</th><th class="right">Price</th><th class="right">Total</th><th class="right">Sent / Left</th></tr>'+lines+'</table></div></div>'+
      '<div class="card"><h3>Supply</h3>'+(sup?'<div class="tablewrap"><table><tr><th>Supply</th><th>Status</th><th class="right">Amount</th></tr>'+sup+'</table></div>':'<div class="muted">Nothing supplied yet. Stock is reduced only when goods are dispatched.</div>')+'</div>';
     $('bk_back').onclick=function(){renderBookings();};
     if($('bk_edit')) $('bk_edit').onclick=function(){go('newbooking',id);};
+    if($('bk_close')) $('bk_close').onclick=function(){ closeRest(b.id,function(){openBooking(b.id);}); };
     if($('bk_cancel')) $('bk_cancel').onclick=function(){
       showModal('<h3>Cancel booking '+esc(b.id)+'?</h3><label for="cx_r" style="margin-top:0">Reason</label><input id="cx_r" maxlength="200"><div id="f_err" class="err"></div><div class="row2" style="margin-top:8px"><button class="btn ghost" style="margin:0" onclick="hideModal()">Keep it</button><button class="btn red" style="margin:0" id="cx_go">Cancel booking</button></div>');
       $('cx_go').onclick=function(){ var x=$('cx_go'); x.disabled=true; call('cancelBooking',{bookingId:b.id,reason:v_('cx_r')}).then(function(){hideModal();toast('Booking cancelled','good');openBooking(b.id);}).catch(function(e){x.disabled=false;$('f_err').textContent=e.message;}); };
     };
   }).catch(fail);
+}
+
+function closeRest(id,done){
+  showModal('<h3>Close '+esc(id)+'?</h3><div class="muted">The units that were NOT supplied yet will not be supplied. Goods already supplied, returns and payments stay as they are. The booking leaves the To supply list.</div><label for="cr_r">Reason</label><input id="cr_r" maxlength="120" placeholder="e.g. out of stock, shop does not want it"><div id="f_err" class="err"></div><div class="row2" style="margin-top:8px"><button class="btn ghost" style="margin:0" onclick="hideModal()">Keep it open</button><button class="btn red" style="margin:0" id="cr_go">Close it</button></div>');
+  $('cr_go').onclick=function(){ var x=$('cr_go'); x.disabled=true; call('adminCloseBooking',{bookingId:id,reason:v_('cr_r')}).then(function(r){ hideModal(); toast('Closed. '+qty(r.unitsNotSupplied)+' unit(s) will not be supplied.','good'); done(); }).catch(function(e){ x.disabled=false; $('f_err').textContent=e.message; }); };
 }
 
 // ---------- PRICE ADJUSTMENT REQUEST (booker) ----------
@@ -920,11 +926,11 @@ function drawDispatch(){
    '<div class="card"><b>'+esc(b.customer)+'</b><div class="muted">Booked by '+esc(b.booker)+' on '+esc(b.date)+'</div>'+(b.notes?'<div class="muted">Notes: '+esc(b.notes)+'</div>':'')+
    '<div class="grid g3" style="margin:10px 0 0">'+stat('Credit limit',d.credit.limit>0?money(d.credit.limit):'Not set')+stat('Owes now',money(d.credit.outstanding),over?'bad':'')+'</div>'+(over?'<div class="warn" style="margin-top:6px">This customer is already over the credit limit.</div>':'')+'</div>'+
    cards+'<div class="card"><div class="row2"><div>'+field('Dispatch date','dp_date',DP.date,'date')+'</div><div>'+field('Notes (optional)','dp_notes',DP.notes,'text','maxlength="150"')+'</div></div>'+
-   '<div class="stat" style="margin-top:12px"><div class="l">Supply total</div><div class="v" id="dpTotal">Rs. 0</div><div class="s">Stock is reduced only when you confirm.</div></div><button class="btn green" id="dp_go">Confirm dispatch</button></div>';
+   '<div class="stat" style="margin-top:12px"><div class="l">Supply total</div><div class="v" id="dpTotal">Rs. 0</div><div class="s">Stock is reduced only when you confirm.</div></div><button class="btn green" id="dp_go">Confirm dispatch</button><button class="btn ghost" id="dp_close" style="margin-top:8px">Close the rest of this booking (stop supplying)</button></div>';
   updDpTotal();
   $('main').oninput=function(e){ var i=e.target.getAttribute&&e.target.getAttribute('data-i'); if(i===null||i===undefined) return; i=+i; if(/^dq_/.test(e.target.id)) DP.lines[i].qty=e.target.value; else if(/^dp_\d/.test(e.target.id)) DP.lines[i].price=e.target.value; updDpTotal(); };
   $('main').onchange=function(e){ var i=e.target.getAttribute&&e.target.getAttribute('data-i'); if(i!==null&&i!==undefined&&/^db_/.test(e.target.id)) DP.lines[+i].batchId=e.target.value; };
-  $('main').onclick=function(e){ if(e.target.id==='dp_back') return renderSupply(); if(e.target.id==='dp_go') confirmDispatch(); };
+  $('main').onclick=function(e){ if(e.target.id==='dp_back') return renderSupply(); if(e.target.id==='dp_go') confirmDispatch(); if(e.target.id==='dp_close') closeRest(b.id,renderSupply); };
 }
 function updDpTotal(){ var t=0; DP.lines.forEach(function(s){ t+=(Number(s.qty)||0)*(Number(s.price)||0); }); var el=$('dpTotal'); if(el) el.textContent=money(t); }
 function confirmDispatch(){
